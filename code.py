@@ -64,6 +64,7 @@ keys = keypad.Keys((board.D9, board.D5, board.D6), value_when_pressed=False, pul
 
 
 
+
 splash = displayio.Group()
 display.root_group = splash
 
@@ -125,6 +126,98 @@ text_areas = [text_area2,text_area]
 splash.append(text_area)
 splash.append(text_area2)
 
+async def start_loop(start_times,areas):
+    for i in [0,1]:
+        minutes, seconds = divmod(int(start_times[i]), 60)    
+        areas[i].text = f'{minutes:02d}:{seconds:02d}'
+    while True:
+        event = keys.events.get()
+        
+        if event and event.pressed:
+            
+            if event.key_number in [0,1]:
+                return start_times,event
+        await asyncio.sleep(0.1)
+            
+async def game_loop(start_time,event,areas):
+    time_rem = [start_time[0]*1000,start_time[1]*1000]
+    tick = 0
+    #running  = False
+    b_time = None
+    #current_key = None
+    flag = False
+   
+    current_key = event.key_number
+    time_rem[(current_key+1)%2] += INCREMENT * 1000     
+
+    a_time = event.timestamp
+    a_time_rem = time_rem[current_key]
+    running = True    
+    
+    while True:
+        event = keys.events.get()
+        
+        if b_time is not None:
+            delta = ticks_diff(supervisor.ticks_ms(),b_time)
+            if delta > 2000:
+                break
+        if event and event.key_number == 2 and event.released:
+            b_time = None
+            
+        if event and event.pressed:
+            
+            if event.key_number in [0,1]:
+                
+                incr = INCREMENT * 1000
+                if current_key == event.key_number:
+                    if running or flag:
+                        continue
+                    else:
+                        incr = 0
+                elif current_key is not None and time_rem[current_key]==0:
+                    incr = 0
+                    flag = True
+                elif flag:
+                    running = False
+                    continue
+                    
+                current_key = event.key_number
+                time_rem[(current_key+1)%2] += incr    
+
+                a_time = event.timestamp
+                a_time_rem = time_rem[current_key]
+                running = True
+                print(f'press: {a_time=} {a_time_rem=} {time_rem=}')
+            elif event.key_number == 2:
+                b_time = event.timestamp
+                if running:
+                    running = False
+                elif current_key is not None and not flag:
+                    a_time = b_time
+                    a_time_rem = time_rem[current_key]
+                    running = True                    
+                
+        await asyncio.sleep(0.1)         
+        if running:
+            delta = ticks_diff(supervisor.ticks_ms(),a_time)
+            time_rem[current_key] = a_time_rem - delta
+            if time_rem[current_key] <= 0:
+                time_rem[current_key] = 0
+            #print(f'{a_time=} {a_time_rem=} {time_rem=}')
+
+        for i in [0,1]:
+            suffix = ''
+            if current_key is not None and not running:   
+                if i == current_key and not flag:
+                    suffix = '*'
+            if time_rem[i] == 0:
+                suffix = 'F'
+
+            minutes, seconds = divmod(int(time_rem[i]/1000), 60)    
+            areas[i].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+        
+
+    
 
 async def timer(start_time,areas):
     time_rem = [start_time*1000,start_time*1000]
@@ -201,9 +294,13 @@ async def timer(start_time,areas):
 async def main():  # Don't forget the async!
     b_task = asyncio.create_task(battery_ind())
     while True:
-        show_task = asyncio.create_task(timer(TIME,text_areas))
-        #await asyncio.gather(led_task,neo_task,show_task)  # Don't forget the await!
-        await show_task
+        #start_task = asyncio.create_task(start_loop(TIME,text_areas))
+        #show_task = asyncio.create_task(timer(TIME,text_areas))
+        start_times, event = await start_loop([TIME,TIME], text_areas)
+        
+        print(start_times, event.key_number, event.timestamp)
+        await game_loop(start_times,event,text_areas)
+        #await show_task
         print("restart")
 
 asyncio.run(main())
