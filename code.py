@@ -127,6 +127,7 @@ splash.append(text_area)
 splash.append(text_area2)
 
 async def start_loop(start_times,areas):
+    print(start_times)
     for i in [0,1]:
         minutes, seconds = divmod(int(start_times[i]), 60)    
         areas[i].text = f'{minutes:02d}:{seconds:02d}'
@@ -189,13 +190,16 @@ async def game_loop(start_time,event,areas):
                 running = True
                 print(f'press: {a_time=} {a_time_rem=} {time_rem=}')
             elif event.key_number == 2:
-                b_time = event.timestamp
-                if running:
-                    running = False
-                elif current_key is not None and not flag:
-                    a_time = b_time
-                    a_time_rem = time_rem[current_key]
-                    running = True                    
+                #b_time = event.timestamp
+                a_time = await pause_loop(time_rem,current_key,areas)
+                a_time_rem = time_rem[current_key]
+                
+#                 if running:
+#                     running = False
+#                 elif current_key is not None and not flag:
+#                     a_time = b_time
+#                     a_time_rem = time_rem[current_key]
+#                     running = True                    
                 
         await asyncio.sleep(0.1)         
         if running:
@@ -217,6 +221,16 @@ async def game_loop(start_time,event,areas):
             areas[i].text = f'{minutes:02d}:{seconds:02d}{suffix}'
         
 
+async def pause_loop(start_times,current_key,areas):
+    
+    minutes, seconds = divmod(int(start_times[current_key]/1000), 60)    
+    areas[current_key].text = f'{minutes:02d}:{seconds:02d}*'
+    while True:
+        event = keys.events.get()
+        if event and event.pressed and event.key_number == 2:
+            return event.timestamp
+        await asyncio.sleep(0.1)
+            
     
 
 async def timer(start_time,areas):
@@ -296,7 +310,7 @@ async def main():  # Don't forget the async!
     while True:
         #start_task = asyncio.create_task(start_loop(TIME,text_areas))
         #show_task = asyncio.create_task(timer(TIME,text_areas))
-        start_times, event = await start_loop([TIME,TIME], text_areas)
+        start_times, event = await start_loop(TIME, text_areas)
         
         print(start_times, event.key_number, event.timestamp)
         await game_loop(start_times,event,text_areas)
