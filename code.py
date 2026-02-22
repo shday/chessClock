@@ -142,26 +142,15 @@ async def start_loop(start_times,areas):
             
 async def game_loop(start_time,event,areas):
     time_rem = [start_time[0]*1000,start_time[1]*1000]
-    tick = 0
-    b_time = None
-    flag = False
    
     current_key = event.key_number
     time_rem[(current_key+1)%2] += INCREMENT * 1000     
 
     a_time = event.timestamp
-    a_time_rem = time_rem[current_key]
-    running = True    
+    a_time_rem = time_rem[current_key]   
     
     while True:
         event = keys.events.get()
-        
-        if b_time is not None:
-            delta = ticks_diff(supervisor.ticks_ms(),b_time)
-            if delta > 2000:
-                break
-        if event and event.key_number == 2 and event.released:
-            b_time = None
             
         if event and event.pressed:
             
@@ -169,15 +158,6 @@ async def game_loop(start_time,event,areas):
                 
                 incr = INCREMENT * 1000
                 if current_key == event.key_number:
-                    if running or flag:
-                        continue
-                    else:
-                        incr = 0
-                elif current_key is not None and time_rem[current_key]==0:
-                    incr = 0
-                    flag = True
-                elif flag:
-                    running = False
                     continue
                     
                 current_key = event.key_number
@@ -185,28 +165,23 @@ async def game_loop(start_time,event,areas):
 
                 a_time = event.timestamp
                 a_time_rem = time_rem[current_key]
-                running = True
                 print(f'press: {a_time=} {a_time_rem=} {time_rem=}')
             elif event.key_number == 2:
                 a_time = await pause_loop(time_rem,current_key,areas)
                 a_time_rem = time_rem[current_key]
                            
         await asyncio.sleep(0.1)         
-        if running:
-            delta = ticks_diff(supervisor.ticks_ms(),a_time)
-            time_rem[current_key] = a_time_rem - delta
-            if time_rem[current_key] <= 0:
-                time_rem[current_key] = 0
-                return time_rem, current_key, areas
-            #print(f'{a_time=} {a_time_rem=} {time_rem=}')
+
+        delta = ticks_diff(supervisor.ticks_ms(),a_time)
+        time_rem[current_key] = a_time_rem - delta
+        if time_rem[current_key] <= 0:
+            time_rem[current_key] = 0
+            return time_rem, current_key, areas
 
         for i in [0,1]:
-            suffix = ''
-            if time_rem[i] == 0:
-                suffix = 'F'
 
             minutes, seconds = divmod(int(time_rem[i]/1000), 60)    
-            areas[i].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+            areas[i].text = f'{minutes:02d}:{seconds:02d}'
         
 
 async def pause_loop(start_times,current_key,areas):
