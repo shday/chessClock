@@ -143,9 +143,7 @@ async def start_loop(start_times,areas):
 async def game_loop(start_time,event,areas):
     time_rem = [start_time[0]*1000,start_time[1]*1000]
     tick = 0
-    #running  = False
     b_time = None
-    #current_key = None
     flag = False
    
     current_key = event.key_number
@@ -190,30 +188,20 @@ async def game_loop(start_time,event,areas):
                 running = True
                 print(f'press: {a_time=} {a_time_rem=} {time_rem=}')
             elif event.key_number == 2:
-                #b_time = event.timestamp
                 a_time = await pause_loop(time_rem,current_key,areas)
                 a_time_rem = time_rem[current_key]
-                
-#                 if running:
-#                     running = False
-#                 elif current_key is not None and not flag:
-#                     a_time = b_time
-#                     a_time_rem = time_rem[current_key]
-#                     running = True                    
-                
+                           
         await asyncio.sleep(0.1)         
         if running:
             delta = ticks_diff(supervisor.ticks_ms(),a_time)
             time_rem[current_key] = a_time_rem - delta
             if time_rem[current_key] <= 0:
                 time_rem[current_key] = 0
+                return time_rem, current_key, areas
             #print(f'{a_time=} {a_time_rem=} {time_rem=}')
 
         for i in [0,1]:
             suffix = ''
-            if current_key is not None and not running:   
-                if i == current_key and not flag:
-                    suffix = '*'
             if time_rem[i] == 0:
                 suffix = 'F'
 
@@ -231,7 +219,44 @@ async def pause_loop(start_times,current_key,areas):
             return event.timestamp
         await asyncio.sleep(0.1)
             
-    
+async def flag_loop(start_times,current_key,areas):
+    time_rem = [start_times[0],start_times[1]]
+    minutes, seconds = (0,0)    
+    areas[current_key].text = f'{minutes:02d}:{seconds:02d}F'
+    running = False
+    game_over = False
+    flagged_key = (current_key+1)%2
+    #a_time_rem = time_rem[current_key]
+    while not game_over:
+        event = keys.events.get()
+        if event and event.pressed:
+            
+            if event.key_number == flagged_key:
+                if running:
+                    continue
+                else:
+                    current_key = event.key_number
+                    press_time = event.timestamp
+                    a_time_rem = time_rem[current_key]
+                    running = True
+            else:
+                running = False
+                game_over = True
+                
+        #    return event.timestamp
+        await asyncio.sleep(0.1)
+        if running:
+            delta = ticks_diff(supervisor.ticks_ms(),press_time)
+            time_rem[current_key] = a_time_rem - delta
+            suffix = ''
+            if time_rem[current_key] <= 0:
+                time_rem[current_key] = 0
+                suffix = 'f'
+            minutes, seconds = divmod(int(time_rem[current_key]/1000), 60)    
+            areas[current_key].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+            
+    while True:
+        await asyncio.sleep(0.1)
 
 async def timer(start_time,areas):
     time_rem = [start_time*1000,start_time*1000]
@@ -313,7 +338,8 @@ async def main():  # Don't forget the async!
         start_times, event = await start_loop(TIME, text_areas)
         
         print(start_times, event.key_number, event.timestamp)
-        await game_loop(start_times,event,text_areas)
+        start_time, current_key, areas = await game_loop(start_times,event,text_areas)
+        await flag_loop(start_time, current_key, areas)
         #await show_task
         print("restart")
 

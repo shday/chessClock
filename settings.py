@@ -1,3 +1,3 @@
 
-TIME = [5 * 60,5 * 60] #seconds
-INCREMENT = const(0) #seconds
+TIME = [1 * 60,0.25 * 60] #seconds
+INCREMENT = const(2) #seconds
