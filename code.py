@@ -115,16 +115,20 @@ async def battery_ind():
         
 MAIN_X = 9
 MAIN_Y = 16
-text1 = ""  # overly long to see where it clips
-text_area = label.Label(terminalio.FONT, text=text1,scale=2, color=0xFFFFFF,
+
+text_area = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
                         x=MAIN_X, y=MAIN_Y)
-text_area2 = label.Label(terminalio.FONT, text=text1,scale=2, color=0xFFFFFF,
+text_area2 = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
                         x=MAIN_X+40, y=MAIN_Y+30)
 
-text_areas = [text_area2,text_area]
+text_areas = [text_area,text_area2]
 
 splash.append(text_area)
 splash.append(text_area2)
+
+def clock_side(key):
+    return (key+1)%2
+        
 
 async def start_loop(start_times,areas):
     print(start_times)
@@ -142,12 +146,12 @@ async def start_loop(start_times,areas):
             
 async def game_loop(start_time,event,areas):
     time_rem = [start_time[0]*1000,start_time[1]*1000]
-   
+    incr =  INCREMENT * 1000   
     current_key = event.key_number
-    time_rem[(current_key+1)%2] += INCREMENT * 1000     
+    time_rem[current_key] += incr   
 
     a_time = event.timestamp
-    a_time_rem = time_rem[current_key]   
+    a_time_rem = time_rem[clock_side(current_key)]   
     
     while True:
         event = keys.events.get()
@@ -156,38 +160,35 @@ async def game_loop(start_time,event,areas):
             
             if event.key_number in [0,1]:
                 
-                incr = INCREMENT * 1000
                 if current_key == event.key_number:
                     continue
                     
-                current_key = event.key_number
-                time_rem[(current_key+1)%2] += incr    
-
+                current_key = event.key_number   
+                time_rem[current_key] += incr
+                
                 a_time = event.timestamp
-                a_time_rem = time_rem[current_key]
+                a_time_rem = time_rem[clock_side(current_key)]
                 print(f'press: {a_time=} {a_time_rem=} {time_rem=}')
             elif event.key_number == 2:
                 a_time = await pause_loop(time_rem,current_key,areas)
-                a_time_rem = time_rem[current_key]
+                a_time_rem = time_rem[clock_side(current_key)]
                            
         await asyncio.sleep(0.1)         
 
         delta = ticks_diff(supervisor.ticks_ms(),a_time)
-        time_rem[current_key] = a_time_rem - delta
-        if time_rem[current_key] <= 0:
-            time_rem[current_key] = 0
+        time_rem[clock_side(current_key)] = a_time_rem - delta
+        if time_rem[clock_side(current_key)] <= 0:
+            time_rem[clock_side(current_key)] = 0
             return time_rem, current_key, areas
 
-        for i in [0,1]:
-
-            minutes, seconds = divmod(int(time_rem[i]/1000), 60)    
-            areas[i].text = f'{minutes:02d}:{seconds:02d}'
+        minutes, seconds = divmod(int(time_rem[clock_side(current_key)]/1000), 60)    
+        areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}'
         
 
 async def pause_loop(start_times,current_key,areas):
     
-    minutes, seconds = divmod(int(start_times[current_key]/1000), 60)    
-    areas[current_key].text = f'{minutes:02d}:{seconds:02d}*'
+    minutes, seconds = divmod(int(start_times[clock_side(current_key)]/1000), 60)    
+    areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}*'
     while True:
         event = keys.events.get()
         if event and event.pressed and event.key_number == 2:
@@ -197,11 +198,11 @@ async def pause_loop(start_times,current_key,areas):
 async def flag_loop(start_times,current_key,areas):
     time_rem = [start_times[0],start_times[1]]
     minutes, seconds = (0,0)    
-    areas[current_key].text = f'{minutes:02d}:{seconds:02d}F'
+    areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}F'
     running = False
     game_over = False
     flagged_key = (current_key+1)%2
-    #a_time_rem = time_rem[current_key]
+
     while not game_over:
         event = keys.events.get()
         if event and event.pressed:
@@ -212,7 +213,7 @@ async def flag_loop(start_times,current_key,areas):
                 else:
                     current_key = event.key_number
                     press_time = event.timestamp
-                    a_time_rem = time_rem[current_key]
+                    a_time_rem = time_rem[clock_side(current_key)]
                     running = True
             else:
                 running = False
@@ -222,13 +223,13 @@ async def flag_loop(start_times,current_key,areas):
         await asyncio.sleep(0.1)
         if running:
             delta = ticks_diff(supervisor.ticks_ms(),press_time)
-            time_rem[current_key] = a_time_rem - delta
+            time_rem[clock_side(current_key)] = a_time_rem - delta
             suffix = ''
-            if time_rem[current_key] <= 0:
-                time_rem[current_key] = 0
+            if time_rem[clock_side(current_key)] <= 0:
+                time_rem[clock_side(current_key)] = 0
                 suffix = 'f'
-            minutes, seconds = divmod(int(time_rem[current_key]/1000), 60)    
-            areas[current_key].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+            minutes, seconds = divmod(int(time_rem[clock_side(current_key)]/1000), 60)    
+            areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}{suffix}'
             
     while True:
         await asyncio.sleep(0.1)
