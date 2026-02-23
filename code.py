@@ -218,6 +218,10 @@ async def flag_loop(start_times,current_key,areas):
             else:
                 running = False
                 game_over = True
+                if event.key_number == 2:
+                    press_time = event.timestamp
+                else:
+                    press_time = None
                 
         #    return event.timestamp
         await asyncio.sleep(0.1)
@@ -232,77 +236,19 @@ async def flag_loop(start_times,current_key,areas):
             areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}{suffix}'
             
     while True:
-        await asyncio.sleep(0.1)
-
-async def timer(start_time,areas):
-    time_rem = [start_time*1000,start_time*1000]
-    tick = 0
-    running  = False
-    b_time = None
-    current_key = None
-    flag = False
-    while True:
         event = keys.events.get()
-        
-        if b_time is not None:
-            delta = ticks_diff(supervisor.ticks_ms(),b_time)
+
+        if press_time is not None:
+            delta = ticks_diff(supervisor.ticks_ms(),press_time)
             if delta > 2000:
                 break
-        if event and event.key_number == 2 and event.released:
-            b_time = None
-            
-        if event and event.pressed:
-            
-            if event.key_number in [0,1]:
-                
-                incr = INCREMENT * 1000
-                if current_key == event.key_number:
-                    if running or flag:
-                        continue
-                    else:
-                        incr = 0
-                elif current_key is not None and time_rem[current_key]==0:
-                    incr = 0
-                    flag = True
-                elif flag:
-                    running = False
-                    continue
-                    
-                current_key = event.key_number
-                time_rem[(current_key+1)%2] += incr    
-
-                a_time = event.timestamp
-                a_time_rem = time_rem[current_key]
-                running = True
-                print(f'press: {a_time=} {a_time_rem=} {time_rem=}')
-            elif event.key_number == 2:
-                b_time = event.timestamp
-                if running:
-                    running = False
-                elif current_key is not None and not flag:
-                    a_time = b_time
-                    a_time_rem = time_rem[current_key]
-                    running = True                    
-                
-        await asyncio.sleep(0.1)         
-        if running:
-            delta = ticks_diff(supervisor.ticks_ms(),a_time)
-            time_rem[current_key] = a_time_rem - delta
-            if time_rem[current_key] <= 0:
-                time_rem[current_key] = 0
-            #print(f'{a_time=} {a_time_rem=} {time_rem=}')
-
-        for i in [0,1]:
-            suffix = ''
-            if current_key is not None and not running:   
-                if i == current_key and not flag:
-                    suffix = '*'
-            if time_rem[i] == 0:
-                suffix = 'F'
-
-            minutes, seconds = divmod(int(time_rem[i]/1000), 60)    
-            areas[i].text = f'{minutes:02d}:{seconds:02d}{suffix}'            
         
+        if event and event.key_number == 2:
+            if event.released:
+                press_time = None
+            elif event.pressed:
+                press_time = event.timestamp
+        await asyncio.sleep(0.1)
 
 
 
