@@ -1,9 +1,9 @@
+import json
 import board
-#import digitalio
 from analogio import AnalogIn
-#import time
+
 import asyncio
-#import neopixel
+
 import keypad
 import supervisor
 
@@ -18,7 +18,7 @@ from i2cdisplaybus import I2CDisplayBus
 
 import adafruit_displayio_sh1107
 
-from settings import TIME, INCREMENT
+#from settings import TIME, INCREMENT
 
 displayio.release_displays()
 # oled_reset = board.D9
@@ -128,15 +128,19 @@ splash.append(text_area2)
 
 
 class GameTimer:
-    def __init__(self,start_times):
-        self.time_rem  = [start_times[0]*1000,start_times[1]*1000] #ms
+    def __init__(self):
+        settings = self.parse_settings()
+        self.time_rem  = [settings['times'][0]*1000,
+                          settings['times'][1]*1000] #ms
         self.text_areas = [text_area,text_area2]
+        self.incr = settings['increment'] * 1000
 
-    def update_and_show(self,side,time,suffix=''):
-        self.time_rem[side] = time
-        if self.time_rem[side] <= 0:
-            self.time_rem[side] = 0
-        self.show(self,suffix)
+    def parse_settings(self):
+        with open('settings.json') as f:
+            d = json.load(f)
+        print(f'{d=}')
+        return d
+
 
     def show(self,side,suffix=''):
         minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
@@ -163,12 +167,10 @@ async def start_loop(timer):
         await asyncio.sleep(0.1)
             
 async def game_loop(timer,event):
-    incr =  INCREMENT * 1000   
     current_key = event.key_number
-    timer.time_rem[current_key] += incr   
-
     a_time = event.timestamp
     a_time_rem = timer.time_rem[clock_side(current_key)]   
+    print(f'{current_key=} {a_time=} {a_time_rem=} {timer.time_rem=}')
     
     while True:
         event = keys.events.get()
@@ -181,11 +183,12 @@ async def game_loop(timer,event):
                     continue
                     
                 current_key = event.key_number   
-                timer.time_rem[current_key] += incr
-                
+                timer.time_rem[current_key] += timer.incr
+                timer.show(current_key)
+
                 a_time = event.timestamp
                 a_time_rem = timer.time_rem[clock_side(current_key)]
-                print(f'press: {a_time=} {a_time_rem=} {timer.time_rem=}')
+                print(f'{current_key=} {a_time=} {a_time_rem=} {timer.time_rem=}')
             elif event.key_number == 2:
                 a_time = await pause_loop(timer,current_key)
                 a_time_rem = timer.time_rem[clock_side(current_key)]
@@ -265,7 +268,7 @@ async def flag_loop(timer,current_key):
 async def main():  # Don't forget the async!
     b_task = asyncio.create_task(battery_ind())
     while True:
-        timer = GameTimer(TIME)
+        timer = GameTimer()
         new_timer, event = await start_loop(timer)
 
         print(new_timer.time_rem, event.key_number, event.timestamp)
