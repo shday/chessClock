@@ -126,32 +126,49 @@ text_areas = [text_area,text_area2]
 splash.append(text_area)
 splash.append(text_area2)
 
+
+class GameTimer:
+    def __init__(self,start_times):
+        self.time_rem  = [start_times[0]*1000,start_times[1]*1000] #ms
+        self.text_areas = [text_area,text_area2]
+
+    def update_and_show(self,side,time,suffix=''):
+        self.time_rem[side] = time
+        if self.time_rem[side] <= 0:
+            self.time_rem[side] = 0
+        self.show(self,suffix)
+
+    def show(self,side,suffix=''):
+        minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
+        self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+
+
 def clock_side(key):
     return (key+1)%2
         
 
-async def start_loop(start_times,areas):
-    print(start_times)
-    for i in [0,1]:
-        minutes, seconds = divmod(int(start_times[i]), 60)    
-        areas[i].text = f'{minutes:02d}:{seconds:02d}'
+async def start_loop(timer):
+    print(timer.time_rem)
+    timer.show(0)
+    timer.show(1)
+
     while True:
         event = keys.events.get()
         
         if event and event.pressed:
             
             if event.key_number in [0,1]:
-                return start_times,event
+                return timer,event
+                #return timer.time_rem,event
         await asyncio.sleep(0.1)
             
-async def game_loop(start_time,event,areas):
-    time_rem = [start_time[0]*1000,start_time[1]*1000]
+async def game_loop(timer,event):
     incr =  INCREMENT * 1000   
     current_key = event.key_number
-    time_rem[current_key] += incr   
+    timer.time_rem[current_key] += incr   
 
     a_time = event.timestamp
-    a_time_rem = time_rem[clock_side(current_key)]   
+    a_time_rem = timer.time_rem[clock_side(current_key)]   
     
     while True:
         event = keys.events.get()
@@ -164,41 +181,36 @@ async def game_loop(start_time,event,areas):
                     continue
                     
                 current_key = event.key_number   
-                time_rem[current_key] += incr
+                timer.time_rem[current_key] += incr
                 
                 a_time = event.timestamp
-                a_time_rem = time_rem[clock_side(current_key)]
-                print(f'press: {a_time=} {a_time_rem=} {time_rem=}')
+                a_time_rem = timer.time_rem[clock_side(current_key)]
+                print(f'press: {a_time=} {a_time_rem=} {timer.time_rem=}')
             elif event.key_number == 2:
-                a_time = await pause_loop(time_rem,current_key,areas)
-                a_time_rem = time_rem[clock_side(current_key)]
+                a_time = await pause_loop(timer,current_key)
+                a_time_rem = timer.time_rem[clock_side(current_key)]
                            
         await asyncio.sleep(0.1)         
 
         delta = ticks_diff(supervisor.ticks_ms(),a_time)
-        time_rem[clock_side(current_key)] = a_time_rem - delta
-        if time_rem[clock_side(current_key)] <= 0:
-            time_rem[clock_side(current_key)] = 0
-            return time_rem, current_key, areas
+        timer.time_rem[clock_side(current_key)] = a_time_rem - delta
+        if timer.time_rem[clock_side(current_key)] <= 0:
+            timer.time_rem[clock_side(current_key)] = 0
+            return timer, current_key
 
-        minutes, seconds = divmod(int(time_rem[clock_side(current_key)]/1000), 60)    
-        areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}'
+        timer.show(clock_side(current_key))
         
 
-async def pause_loop(start_times,current_key,areas):
-    
-    minutes, seconds = divmod(int(start_times[clock_side(current_key)]/1000), 60)    
-    areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}*'
+async def pause_loop(timer,current_key):
+    timer.show(clock_side(current_key),suffix='*')
     while True:
         event = keys.events.get()
         if event and event.pressed and event.key_number == 2:
             return event.timestamp
         await asyncio.sleep(0.1)
             
-async def flag_loop(start_times,current_key,areas):
-    time_rem = [start_times[0],start_times[1]]
-    minutes, seconds = (0,0)    
-    areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}F'
+async def flag_loop(timer,current_key):
+    timer.show(clock_side(current_key),suffix='F')  
     running = False
     game_over = False
     flagged_key = (current_key+1)%2
@@ -213,7 +225,7 @@ async def flag_loop(start_times,current_key,areas):
                 else:
                     current_key = event.key_number
                     press_time = event.timestamp
-                    a_time_rem = time_rem[clock_side(current_key)]
+                    a_time_rem = timer.time_rem[clock_side(current_key)]
                     running = True
             else:
                 running = False
@@ -223,17 +235,15 @@ async def flag_loop(start_times,current_key,areas):
                 else:
                     press_time = None
                 
-        #    return event.timestamp
         await asyncio.sleep(0.1)
         if running:
             delta = ticks_diff(supervisor.ticks_ms(),press_time)
-            time_rem[clock_side(current_key)] = a_time_rem - delta
+            timer.time_rem[clock_side(current_key)] = a_time_rem - delta
             suffix = ''
-            if time_rem[clock_side(current_key)] <= 0:
-                time_rem[clock_side(current_key)] = 0
+            if timer.time_rem[clock_side(current_key)] <= 0:
+                timer.time_rem[clock_side(current_key)] = 0
                 suffix = 'f'
-            minutes, seconds = divmod(int(time_rem[clock_side(current_key)]/1000), 60)    
-            areas[clock_side(current_key)].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+            timer.show(clock_side(current_key),suffix)
             
     while True:
         event = keys.events.get()
@@ -255,14 +265,13 @@ async def flag_loop(start_times,current_key,areas):
 async def main():  # Don't forget the async!
     b_task = asyncio.create_task(battery_ind())
     while True:
-        #start_task = asyncio.create_task(start_loop(TIME,text_areas))
-        #show_task = asyncio.create_task(timer(TIME,text_areas))
-        start_times, event = await start_loop(TIME, text_areas)
-        
-        print(start_times, event.key_number, event.timestamp)
-        start_time, current_key, areas = await game_loop(start_times,event,text_areas)
-        await flag_loop(start_time, current_key, areas)
-        #await show_task
+        timer = GameTimer(TIME)
+        new_timer, event = await start_loop(timer)
+
+        print(new_timer.time_rem, event.key_number, event.timestamp)
+        new_timer, current_key = await game_loop(new_timer,event)
+        await flag_loop(new_timer, current_key)
+
         print("restart")
 
 asyncio.run(main())
