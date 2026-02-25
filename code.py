@@ -146,6 +146,42 @@ class GameTimer:
         minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
         self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
 
+    def increase(self,side):
+        time = self.time_rem[side]/1000
+        if time < 12:
+            time += 1
+        elif time < 30:
+            time = (time + 5)//5*5          
+        elif time < 120:
+            time = (time + 30)//30*30 
+        else:
+            time = (time + 60)//60*60
+        self.time_rem[side] = time*1000
+        self.show(side)
+
+    def decrease(self,side):
+        time = self.time_rem[side]/1000
+        if time <= 12:
+            time -= 1
+        elif time <= 30:
+            time = (time - 5)//5*5          
+        elif time <= 120:
+            time = (time - 30)//30*30 
+        else:
+            time = (time - 60)//60*60
+        self.time_rem[side] = time*1000
+        self.show(side)
+
+    async def flash(self,side,stop_flag):
+        while not stop_flag.is_set():
+            area = self.text_areas[side]
+
+            area.color = BLACK # On
+            await asyncio.sleep(0.5)
+            
+            area.color = WHITE  # Off
+            await asyncio.sleep(0.5)
+
 
 def clock_side(key):
     return (key+1)%2
@@ -160,12 +196,37 @@ async def start_loop(timer):
         event = keys.events.get()
         
         if event and event.pressed:
-            
-            if event.key_number in [0,1]:
-                return timer,event
-                #return timer.time_rem,event
+            return timer,event
+            #if event.key_number in [0,1]:
+            #    return timer,event
         await asyncio.sleep(0.1)
-            
+
+async def settings_loop(timer):
+
+    for i in [0,1]:
+        stop_flag = asyncio.Event()
+        flash_task = asyncio.create_task(timer.flash(i,stop_flag))
+        while True:
+            event = keys.events.get()
+            if event and event.pressed:
+                if event.key_number == 2:
+                    stop_flag.set()
+                    await flash_task
+                    break
+                elif event.key_number == 0:
+                    timer.decrease(i)
+                elif event.key_number == 1:
+                    timer.increase(i)
+
+            await asyncio.sleep(0.1)
+    try:
+        with open('settings.json','w') as f:
+            d = {"times": [timer.time_rem[0]//1000,timer.time_rem[1]//1000],
+                "increment": 4}
+            json.dump(d,f)
+    except OSError:
+        print('Could not write settings')
+
 async def game_loop(timer,event):
     current_key = event.key_number
     a_time = event.timestamp
@@ -270,10 +331,12 @@ async def main():  # Don't forget the async!
     while True:
         timer = GameTimer()
         new_timer, event = await start_loop(timer)
-
         print(new_timer.time_rem, event.key_number, event.timestamp)
-        new_timer, current_key = await game_loop(new_timer,event)
-        await flag_loop(new_timer, current_key)
+        if event.key_number in [0,1]:
+            new_timer, current_key = await game_loop(new_timer,event)
+            await flag_loop(new_timer, current_key)
+        elif event.key_number == 2:
+            await settings_loop(new_timer)
 
         print("restart")
 
