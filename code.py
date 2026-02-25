@@ -128,26 +128,19 @@ splash.append(text_area2)
 
 
 class GameTimer:
-    def __init__(self):
-        settings = self.parse_settings()
+    def __init__(self,settings):
+        print(settings)
         self.time_rem  = [settings['times'][0]*1000,
                           settings['times'][1]*1000] #ms
         self.text_areas = [text_area,text_area2]
         self.incr = settings['increment'] * 1000
-
-    def parse_settings(self):
-        with open('settings.json') as f:
-            d = json.load(f)
-        print(f'{d=}')
-        return d
-
 
     def show(self,side,suffix=''):
         minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
         self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
 
     def increase(self,side):
-        time = self.time_rem[side]/1000
+        time = self.time_rem[side]//1000
         if time < 12:
             time += 1
         elif time < 30:
@@ -160,7 +153,7 @@ class GameTimer:
         self.show(side)
 
     def decrease(self,side):
-        time = self.time_rem[side]/1000
+        time = self.time_rem[side]//1000
         if time <= 12:
             time -= 1
         elif time <= 30:
@@ -177,7 +170,7 @@ class GameTimer:
             area = self.text_areas[side]
 
             area.color = BLACK # On
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.25)
             
             area.color = WHITE  # Off
             await asyncio.sleep(0.5)
@@ -219,13 +212,14 @@ async def settings_loop(timer):
                     timer.increase(i)
 
             await asyncio.sleep(0.1)
+    settings = {"times": [timer.time_rem[0]//1000,timer.time_rem[1]//1000],
+                "increment": 4}
     try:
         with open('settings.json','w') as f:
-            d = {"times": [timer.time_rem[0]//1000,timer.time_rem[1]//1000],
-                "increment": 4}
-            json.dump(d,f)
+            json.dump(settings,f)
     except OSError:
         print('Could not write settings')
+    return settings
 
 async def game_loop(timer,event):
     current_key = event.key_number
@@ -324,19 +318,24 @@ async def flag_loop(timer,current_key):
                 press_time = event.timestamp
         await asyncio.sleep(0.1)
 
-
+def parse_settings():
+    with open('settings.json') as f:
+        d = json.load(f)
+    print(f'{d=}')
+    return d
 
 async def main():  # Don't forget the async!
     b_task = asyncio.create_task(battery_ind())
+    settings = parse_settings()
     while True:
-        timer = GameTimer()
+        timer = GameTimer(settings)
         new_timer, event = await start_loop(timer)
         print(new_timer.time_rem, event.key_number, event.timestamp)
         if event.key_number in [0,1]:
             new_timer, current_key = await game_loop(new_timer,event)
             await flag_loop(new_timer, current_key)
         elif event.key_number == 2:
-            await settings_loop(new_timer)
+            settings = await settings_loop(new_timer)
 
         print("restart")
 
