@@ -213,7 +213,7 @@ async def settings_loop(timer):
 
             await asyncio.sleep(0.1)
     settings = {"times": [timer.time_rem[0]//1000,timer.time_rem[1]//1000],
-                "increment": 4}
+                "increment": timer.incr//1000}
     try:
         with open('settings.json','w') as f:
             json.dump(settings,f)
