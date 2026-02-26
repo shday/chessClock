@@ -1,14 +1,11 @@
 import json
 import board
-from analogio import AnalogIn
-
 import asyncio
-
 import keypad
 import supervisor
-
 import displayio
 import terminalio
+from analogio import AnalogIn
 from adafruit_display_shapes.rect import Rect
 from adafruit_display_text import label
 
@@ -18,14 +15,11 @@ from i2cdisplaybus import I2CDisplayBus
 
 import adafruit_displayio_sh1107
 
-#from settings import TIME, INCREMENT
-
 displayio.release_displays()
 # oled_reset = board.D9
 
 # Use for I2C
 i2c = board.I2C()  # uses board.SCL and board.SDA
-# i2c = board.STEMMA_I2C()  # For using the built-in STEMMA QT connector on a microcontroller
 display_bus = I2CDisplayBus(i2c, device_address=0x3C)
 
 # SH1107 is vertically oriented 64x128
@@ -63,21 +57,13 @@ def ticks_less(ticks1, ticks2):
 keys = keypad.Keys((board.D9, board.D5, board.D6), value_when_pressed=False, pull=True)
 
 
-
-
 splash = displayio.Group()
 display.root_group = splash
 
-color_bitmap = displayio.Bitmap(WIDTH, HEIGHT, 1)
-color_palette = displayio.Palette(1)
-color_palette[0] = 0x000000
-bg_sprite = displayio.TileGrid(color_bitmap, pixel_shader=color_palette, x=0, y=0)
-#print(bg_sprite.position)
-splash.append(bg_sprite)
 
-B_WIDTH = const(24)
-B_HEIGHT = const(10)
-B_X = const(95)
+B_WIDTH = const(18)
+B_HEIGHT = const(8)
+B_X = const(100)
 B_Y = const(5)
 WHITE = const(0xFFFFFF)
 BLACK = const(0x000000)
@@ -113,18 +99,20 @@ async def battery_ind():
     
 
         
-MAIN_X = 9
+MAIN_X = 2
 MAIN_Y = 16
 
 text_area = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
                         x=MAIN_X, y=MAIN_Y)
 text_area2 = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
-                        x=MAIN_X+40, y=MAIN_Y+30)
+                        x=MAIN_X+50, y=MAIN_Y+30)
 
-text_areas = [text_area,text_area2]
+text_area3 = label.Label(terminalio.FONT, text='',scale=1, color=0xFFFFFF,
+                        x=MAIN_X, y=MAIN_Y+30)
 
 splash.append(text_area)
 splash.append(text_area2)
+splash.append(text_area3)
 
 
 class GameTimer:
@@ -132,14 +120,19 @@ class GameTimer:
         print(settings)
         self.time_rem  = [settings['times'][0]*1000,
                           settings['times'][1]*1000] #ms
-        self.text_areas = [text_area,text_area2]
+        self.text_areas = [text_area,text_area2,text_area3]
         self.incr = settings['increment'] * 1000
 
     def show(self,side,suffix=''):
-        minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
-        self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+        if side == 2:
+            self.text_areas[2].text = f'incr:{self.incr//1000}'
+        else:    
+            minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
+            self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+
 
     def increase(self,side):
+
         time = self.time_rem[side]//1000
         if time < 12:
             time += 1
@@ -190,13 +183,12 @@ async def start_loop(timer):
         
         if event and event.pressed:
             return timer,event
-            #if event.key_number in [0,1]:
-            #    return timer,event
+
         await asyncio.sleep(0.1)
 
 async def settings_loop(timer):
-
-    for i in [0,1]:
+    timer.show(2)
+    for i in [0,1,2]:
         stop_flag = asyncio.Event()
         flash_task = asyncio.create_task(timer.flash(i,stop_flag))
         while True:
@@ -207,9 +199,18 @@ async def settings_loop(timer):
                     await flash_task
                     break
                 elif event.key_number == 0:
-                    timer.decrease(i)
+                    if i == 2:
+                        timer.incr -= 1000
+                        timer.show(2)
+                    else:
+                        timer.decrease(i)
+                        
                 elif event.key_number == 1:
-                    timer.increase(i)
+                    if i == 2:
+                        timer.incr += 1000
+                        timer.show(2)
+                    else:
+                        timer.increase(i)
 
             await asyncio.sleep(0.1)
     settings = {"times": [timer.time_rem[0]//1000,timer.time_rem[1]//1000],
@@ -219,6 +220,7 @@ async def settings_loop(timer):
             json.dump(settings,f)
     except OSError:
         print('Could not write settings')
+    timer.text_areas[2].text = ''
     return settings
 
 async def game_loop(timer,event):
