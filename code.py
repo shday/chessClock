@@ -232,10 +232,13 @@ async def game_loop(timer,event):
     a_time = event.timestamp
     a_time_rem = timer.time_rem[clock_side(current_key)]   
     print(f'{current_key=} {a_time=} {a_time_rem=} {timer.time_rem=}')
-    
+    press_time = None
     while True:
         event = keys.events.get()
-            
+        if press_time is not None:
+            delta = ticks_diff(supervisor.ticks_ms(),press_time)
+            if delta > 2000:
+                return timer, 2    
         if event and event.pressed:
             
             if event.key_number in [0,1]:
@@ -251,9 +254,16 @@ async def game_loop(timer,event):
                 a_time_rem = timer.time_rem[clock_side(current_key)]
                 print(f'{current_key=} {a_time=} {a_time_rem=} {timer.time_rem=}')
             elif event.key_number == 2:
+                press_time = event.timestamp
+
+        elif event and event.released and event.key_number == 2:
+                press_time = None
                 a_time = await pause_loop(timer,current_key)
-                a_time_rem = timer.time_rem[clock_side(current_key)]
-                           
+                if a_time is not None:
+                    a_time_rem = timer.time_rem[clock_side(current_key)]  
+                else:
+                    return timer, 2         
+
         await asyncio.sleep(0.1)         
 
         delta = ticks_diff(supervisor.ticks_ms(),a_time)
@@ -267,13 +277,22 @@ async def game_loop(timer,event):
 
 async def pause_loop(timer,current_key):
     timer.show(clock_side(current_key),suffix='*')
+    press_time = None
     while True:
         event = keys.events.get()
-        if event and event.pressed and event.key_number == 2:
+        if press_time is not None:
+            delta = ticks_diff(supervisor.ticks_ms(),press_time)
+            if delta > 2000:
+                return None  
+        if event and event.released and event.key_number == 2:
             return event.timestamp
+        elif event and event.pressed and event.key_number == 2:
+            press_time = event.timestamp
         await asyncio.sleep(0.1)
             
 async def flag_loop(timer,current_key):
+    if current_key == 2:
+        return
     timer.show(clock_side(current_key),suffix='F')  
     running = False
     game_over = False
