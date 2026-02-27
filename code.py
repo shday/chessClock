@@ -130,7 +130,9 @@ class GameTimer:
             self.text_areas[2].text = f'incr:{self.incr//1000}'
         else:    
             minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
-            self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+            new_text = f'{minutes:02d}:{seconds:02d}{suffix}'
+            if new_text != self.text_areas[side].text:
+                self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
 
 
     def increase(self,side):
