@@ -13,7 +13,8 @@ from adafruit_display_text import label
 
 from i2cdisplaybus import I2CDisplayBus
 
-import adafruit_displayio_sh1107
+#import adafruit_displayio_sh1107
+import adafruit_displayio_ssd1306
 
 displayio.release_displays()
 # oled_reset = board.D9
@@ -27,7 +28,8 @@ WIDTH = 128
 HEIGHT = 64
 BORDER = 2
 
-display = adafruit_displayio_sh1107.SH1107(display_bus, width=WIDTH, height=HEIGHT)
+#display = adafruit_displayio_sh1107.SH1107(display_bus, width=WIDTH, height=HEIGHT)
+display = adafruit_displayio_ssd1306.SSD1306(display_bus, width=WIDTH, height=HEIGHT)
 
 vbat_voltage = AnalogIn(board.VOLTAGE_MONITOR)
 
