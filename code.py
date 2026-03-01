@@ -30,7 +30,7 @@ BORDER = 2
 
 #display = adafruit_displayio_sh1107.SH1107(display_bus, width=WIDTH, height=HEIGHT)
 display = adafruit_displayio_ssd1306.SSD1306(display_bus, width=WIDTH, height=HEIGHT,
-                                             rotation=180)
+                                             rotation=0)
 
 vbat_voltage = AnalogIn(board.VOLTAGE_MONITOR)
 
@@ -57,22 +57,22 @@ def ticks_less(ticks1, ticks2):
     return ticks_diff(ticks1, ticks2) < 0
 
 
-keys = keypad.Keys((board.D9, board.D5, board.D6), value_when_pressed=False, pull=True)
+keys = keypad.Keys((board.D5, board.D9, board.D6), value_when_pressed=False, pull=True)
 
 
 splash = displayio.Group()
 display.root_group = splash
 
 
-B_WIDTH = const(18)
-B_HEIGHT = const(8)
-B_X = const(100)
-B_Y = const(5)
+B_WIDTH = const(16)
+B_HEIGHT = const(6)
+#B_X = const(100)
+#B_Y = const(5)
 WHITE = const(0xFFFFFF)
 BLACK = const(0x000000)
 
 
-battery = Rect(x=B_X, y=B_Y, width=B_WIDTH, height=B_HEIGHT,
+battery = Rect(x=WIDTH - B_WIDTH, y=0, width=B_WIDTH, height=B_HEIGHT,
                fill=BLACK, outline=WHITE)
 splash.append(battery)
 
@@ -92,12 +92,17 @@ def get_fill_level(volts):
 
 
 async def battery_ind():
+    battery_level = Rect(x=WIDTH - B_WIDTH, y=0, width=2,
+                         height=B_HEIGHT,fill=WHITE, outline=WHITE)
+    splash.append(battery_level)
     while True:
         battery_voltage = get_voltage(vbat_voltage)
         print(f'{battery_voltage=}')
-        battery_level = Rect(x=B_X, y=B_Y, width=get_fill_level(battery_voltage),
+        splash.remove(battery_level)
+        battery_level = Rect(x=WIDTH - B_WIDTH, y=0, width=get_fill_level(battery_voltage),
                          height=B_HEIGHT,fill=WHITE, outline=WHITE)
         splash.append(battery_level)
+
         await asyncio.sleep(60)
     
 
@@ -106,12 +111,16 @@ MAIN_X = 2
 MAIN_Y = 16
 
 text_area = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
-                        x=MAIN_X, y=MAIN_Y)
+                        line_spacing = 1,
+                        anchor_point = (0,0),anchored_position=(0,MAIN_Y))
+                        #x=MAIN_X, y=MAIN_Y)
 text_area2 = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
-                        x=MAIN_X+50, y=MAIN_Y+30)
+                        line_spacing = 1,
+                        anchor_point = (1,0),anchored_position=(WIDTH,MAIN_Y))
+                        #x=MAIN_X+50, y=MAIN_Y+30)
 
 text_area3 = label.Label(terminalio.FONT, text='',scale=1, color=0xFFFFFF,
-                        x=MAIN_X, y=MAIN_Y+30)
+                        x=MAIN_X, y=MAIN_Y+40)
 
 splash.append(text_area)
 splash.append(text_area2)
@@ -133,7 +142,7 @@ class GameTimer:
             minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
             new_text = f'{minutes:02d}:{seconds:02d}{suffix}'
             if new_text != self.text_areas[side].text:
-                self.text_areas[side].text = f'{minutes:02d}:{seconds:02d}{suffix}'
+                self.text_areas[side].text = f'{minutes:0d}:{seconds:02d}{suffix}'
 
 
     def increase(self,side):
@@ -277,7 +286,7 @@ async def game_loop(timer,event):
         
 
 async def pause_loop(timer,current_key):
-    timer.show(clock_side(current_key),suffix='*')
+    timer.show(clock_side(current_key),suffix='\npause')
     press_time = None
     while True:
         event = keys.events.get()
@@ -294,7 +303,7 @@ async def pause_loop(timer,current_key):
 async def flag_loop(timer,current_key):
     if current_key == 2:
         return
-    timer.show(clock_side(current_key),suffix='F')  
+    timer.show(clock_side(current_key),suffix='\n Flag')  
     running = False
     game_over = False
     flagged_key = (current_key+1)%2
@@ -326,7 +335,7 @@ async def flag_loop(timer,current_key):
             suffix = ''
             if timer.time_rem[clock_side(current_key)] <= 0:
                 timer.time_rem[clock_side(current_key)] = 0
-                suffix = 'f'
+                suffix = '\n flag'
             timer.show(clock_side(current_key),suffix)
             
     while True:
