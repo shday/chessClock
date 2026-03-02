@@ -262,7 +262,7 @@ async def game_loop(timer,event):
 
                 a_time = event.timestamp
                 a_time_rem = timer.time_rem[clock_side(current_key)]
-                print(f'{current_key=} {a_time=} {a_time_rem=} {timer.time_rem=}')
+                print(f'{current_key=} {a_time=} {len(keys.events)=} {timer.time_rem=}')
             elif event.key_number == 2:
                 press_time = event.timestamp
 
@@ -274,7 +274,7 @@ async def game_loop(timer,event):
                 else:
                     return timer, 2         
 
-        await asyncio.sleep(0.1)         
+        await asyncio.sleep(0.01)         
 
         delta = ticks_diff(supervisor.ticks_ms(),a_time)
         timer.time_rem[clock_side(current_key)] = a_time_rem - delta
