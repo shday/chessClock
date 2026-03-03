@@ -1,34 +1,30 @@
 import json
+import gc
 import board
 import asyncio
 import keypad
 import supervisor
 import displayio
 import terminalio
+import adafruit_displayio_ssd1306
 from analogio import AnalogIn
 from adafruit_display_shapes.rect import Rect
 from adafruit_display_text import label
-
-# can try import bitmap_label below for alternative
-
 from i2cdisplaybus import I2CDisplayBus
 
-#import adafruit_displayio_sh1107
-import adafruit_displayio_ssd1306
+print(f'{gc.mem_free()=}')
+
+WHITE = const(0xFFFFFF)
+BLACK = const(0x000000)
 
 displayio.release_displays()
-# oled_reset = board.D9
 
-# Use for I2C
 i2c = board.I2C()  # uses board.SCL and board.SDA
 display_bus = I2CDisplayBus(i2c, device_address=0x3C)
 
-# SH1107 is vertically oriented 64x128
-WIDTH = 128
-HEIGHT = 64
-BORDER = 2
+WIDTH = const(128)
+HEIGHT = const(64)
 
-#display = adafruit_displayio_sh1107.SH1107(display_bus, width=WIDTH, height=HEIGHT)
 display = adafruit_displayio_ssd1306.SSD1306(display_bus, width=WIDTH, height=HEIGHT,
                                              rotation=0)
 
@@ -66,11 +62,6 @@ display.root_group = splash
 
 B_WIDTH = const(16)
 B_HEIGHT = const(6)
-#B_X = const(100)
-#B_Y = const(5)
-WHITE = const(0xFFFFFF)
-BLACK = const(0x000000)
-
 
 battery = Rect(x=WIDTH - B_WIDTH, y=0, width=B_WIDTH, height=B_HEIGHT,
                fill=BLACK, outline=WHITE)
@@ -106,25 +97,23 @@ async def battery_ind():
         await asyncio.sleep(60)
     
 
-        
-MAIN_X = 2
-MAIN_Y = 16
+TIMES_Y = const(16)
+INCR_Y = const(TIMES_Y + 40)
+INCR_X = const(45)
 
-text_area = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
+left_area = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
                         line_spacing = 1,
-                        anchor_point = (0,0),anchored_position=(0,MAIN_Y))
-                        #x=MAIN_X, y=MAIN_Y)
-text_area2 = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
+                        anchor_point = (0,0),anchored_position=(0,TIMES_Y))
+right_area = label.Label(terminalio.FONT, text='',scale=2, color=0xFFFFFF,
                         line_spacing = 1,
-                        anchor_point = (1,0),anchored_position=(WIDTH,MAIN_Y))
-                        #x=MAIN_X+50, y=MAIN_Y+30)
+                        anchor_point = (1,0),anchored_position=(WIDTH,TIMES_Y))
 
-text_area3 = label.Label(terminalio.FONT, text='',scale=1, color=0xFFFFFF,
-                        x=MAIN_X, y=MAIN_Y+40)
+incr_area = label.Label(terminalio.FONT, text='',scale=1, color=0xFFFFFF,
+                        x=INCR_X, y=INCR_Y)
 
-splash.append(text_area)
-splash.append(text_area2)
-splash.append(text_area3)
+splash.append(left_area)
+splash.append(right_area)
+splash.append(incr_area)
 
 
 class GameTimer:
@@ -132,7 +121,7 @@ class GameTimer:
         print(settings)
         self.time_rem  = [settings['times'][0]*1000,
                           settings['times'][1]*1000] #ms
-        self.text_areas = [text_area,text_area2,text_area3]
+        self.text_areas = [left_area,right_area,incr_area]
         self.incr = settings['increment'] * 1000
 
     def show(self,side,suffix=''):
@@ -176,10 +165,10 @@ class GameTimer:
         while not stop_flag.is_set():
             area = self.text_areas[side]
 
-            area.color = BLACK # On
+            area.color = BLACK 
             await asyncio.sleep(0.25)
             
-            area.color = WHITE  # Off
+            area.color = WHITE 
             await asyncio.sleep(0.5)
 
 
@@ -188,7 +177,6 @@ def clock_side(key):
         
 
 async def start_loop(timer):
-    print(timer.time_rem)
     timer.show(0)
     timer.show(1)
 
@@ -239,14 +227,14 @@ async def settings_loop(timer):
 
 async def game_loop(timer,event):
     current_key = event.key_number
-    a_time = event.timestamp
-    a_time_rem = timer.time_rem[clock_side(current_key)]   
-    print(f'{current_key=} {a_time=} {a_time_rem=} {timer.time_rem=}')
-    press_time = None
+    toggle_time = event.timestamp
+    running_time_rem = timer.time_rem[clock_side(current_key)]   
+    print(f'{current_key=} {toggle_time=} {running_time_rem=} {timer.time_rem=}')
+    pause_button_time = None
     while True:
         event = keys.events.get()
-        if press_time is not None:
-            delta = ticks_diff(supervisor.ticks_ms(),press_time)
+        if pause_button_time is not None:
+            delta = ticks_diff(supervisor.ticks_ms(),pause_button_time)
             if delta > 2000:
                 return timer, 2    
         if event and event.pressed:
@@ -260,24 +248,24 @@ async def game_loop(timer,event):
                 timer.time_rem[current_key] += timer.incr
                 timer.show(current_key)
 
-                a_time = event.timestamp
-                a_time_rem = timer.time_rem[clock_side(current_key)]
-                print(f'{current_key=} {a_time=} {len(keys.events)=} {timer.time_rem=}')
+                toggle_time = event.timestamp
+                running_time_rem = timer.time_rem[clock_side(current_key)]
+                print(f'{current_key=} {toggle_time=} {timer.time_rem=}')
             elif event.key_number == 2:
-                press_time = event.timestamp
+                pause_button_time = event.timestamp
 
         elif event and event.released and event.key_number == 2:
-                press_time = None
-                a_time = await pause_loop(timer,current_key)
-                if a_time is not None:
-                    a_time_rem = timer.time_rem[clock_side(current_key)]  
+                pause_button_time = None
+                toggle_time = await pause_loop(timer,current_key)
+                if toggle_time is not None:
+                    running_time_rem = timer.time_rem[clock_side(current_key)]  
                 else:
                     return timer, 2         
 
         await asyncio.sleep(0.01)         
 
-        delta = ticks_diff(supervisor.ticks_ms(),a_time)
-        timer.time_rem[clock_side(current_key)] = a_time_rem - delta
+        delta = ticks_diff(supervisor.ticks_ms(),toggle_time)
+        timer.time_rem[clock_side(current_key)] = running_time_rem - delta
         if timer.time_rem[clock_side(current_key)] <= 0:
             timer.time_rem[clock_side(current_key)] = 0
             return timer, current_key
@@ -303,7 +291,7 @@ async def pause_loop(timer,current_key):
 async def flag_loop(timer,current_key):
     if current_key == 2:
         return
-    timer.show(clock_side(current_key),suffix='\n Flag')  
+    timer.show(clock_side(current_key),suffix='\nFlag')  
     running = False
     game_over = False
     flagged_key = (current_key+1)%2
@@ -318,7 +306,7 @@ async def flag_loop(timer,current_key):
                 else:
                     current_key = event.key_number
                     press_time = event.timestamp
-                    a_time_rem = timer.time_rem[clock_side(current_key)]
+                    running_time_rem = timer.time_rem[clock_side(current_key)]
                     running = True
             else:
                 running = False
@@ -331,11 +319,11 @@ async def flag_loop(timer,current_key):
         await asyncio.sleep(0.1)
         if running:
             delta = ticks_diff(supervisor.ticks_ms(),press_time)
-            timer.time_rem[clock_side(current_key)] = a_time_rem - delta
+            timer.time_rem[clock_side(current_key)] = running_time_rem - delta
             suffix = ''
             if timer.time_rem[clock_side(current_key)] <= 0:
                 timer.time_rem[clock_side(current_key)] = 0
-                suffix = '\n flag'
+                suffix = '\nflag'
             timer.show(clock_side(current_key),suffix)
             
     while True:
@@ -359,10 +347,12 @@ def parse_settings():
     print(f'{d=}')
     return d
 
-async def main():  # Don't forget the async!
+async def main():
     b_task = asyncio.create_task(battery_ind())
     settings = parse_settings()
     while True:
+        gc.collect()
+        print(f'{gc.mem_free()=}')
         timer = GameTimer(settings)
         new_timer, event = await start_loop(timer)
         print(new_timer.time_rem, event.key_number, event.timestamp)
