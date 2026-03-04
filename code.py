@@ -1,3 +1,10 @@
+"""Simple chess clock for Adafruit Feather M4 + SSD1306 display.
+
+This module implements a two-player chess clock with increment, pause,
+and flag detection. It runs on CircuitPython and uses async tasks to
+manage the display, battery indicator, and input keys.
+"""
+
 import json
 import gc
 import board
@@ -13,10 +20,13 @@ from adafruit_display_text import label
 from i2cdisplaybus import I2CDisplayBus
 
 print(f'{gc.mem_free()=}')
+# Print free heap memory at startup for debugging memory usage on CIRCUITPY
 
 WHITE = const(0xFFFFFF)
 BLACK = const(0x000000)
+# Color constants (monochrome display treated as white/black)
 
+## Initialize display bus and SSD1306 driver over I2C
 displayio.release_displays()
 
 i2c = board.I2C()  # uses board.SCL and board.SDA
@@ -28,9 +38,11 @@ HEIGHT = const(64)
 display = adafruit_displayio_ssd1306.SSD1306(display_bus, width=WIDTH, height=HEIGHT,
                                              rotation=0)
 
+# Analog input tied to the battery voltage monitor pin
 vbat_voltage = AnalogIn(board.VOLTAGE_MONITOR)
 
 def get_voltage(pin):
+    """Convert raw ADC reading to battery voltage (voltage divider aware)."""
     return (pin.value * 3.3) / 65536 * 2
 
 
@@ -68,6 +80,10 @@ battery = Rect(x=WIDTH - B_WIDTH, y=0, width=B_WIDTH, height=B_HEIGHT,
 splash.append(battery)
 
 def get_fill_level(volts):
+    """Return battery fill width (px) for a given voltage level.
+
+    Uses a few discrete thresholds to make the small indicator readable.
+    """
     if volts > 3.9:
         fill_level = B_WIDTH
     elif volts > 3.7:
@@ -89,11 +105,14 @@ async def battery_ind():
     while True:
         battery_voltage = get_voltage(vbat_voltage)
         print(f'{battery_voltage=}')
+        # Update the visual battery indicator based on measured voltage
         splash.remove(battery_level)
-        battery_level = Rect(x=WIDTH - B_WIDTH, y=0, width=get_fill_level(battery_voltage),
-                         height=B_HEIGHT,fill=WHITE, outline=WHITE)
+        battery_level = Rect(x=WIDTH - B_WIDTH, y=0,
+                             width=get_fill_level(battery_voltage),
+                             height=B_HEIGHT, fill=WHITE, outline=WHITE)
         splash.append(battery_level)
 
+        # Refresh every 60 seconds
         await asyncio.sleep(60)
     
 
@@ -117,48 +136,59 @@ splash.append(incr_area)
 
 
 class GameTimer:
-    def __init__(self,settings):
+    """Hold remaining times and update the display areas.
+
+    Times are stored in milliseconds for higher-resolution calculations
+    while display and user interaction show human-readable seconds.
+    """
+    def __init__(self, settings):
         print(settings)
-        self.time_rem  = [settings['times'][0]*1000,
-                          settings['times'][1]*1000] #ms
-        self.text_areas = [left_area,right_area,incr_area]
+        # store times in ms for arithmetic convenience
+        self.time_rem = [settings['times'][0] * 1000,
+                         settings['times'][1] * 1000]
+        self.text_areas = [left_area, right_area, incr_area]
+        # increment value stored in ms
         self.incr = settings['increment'] * 1000
 
     def show(self,side,suffix=''):
+        # If side==2 show the increment setting, otherwise format mm:ss
         if side == 2:
             self.text_areas[2].text = f'incr:{self.incr//1000}'
-        else:    
-            minutes, seconds = divmod(int(self.time_rem[side]/1000), 60)    
+        else:
+            minutes, seconds = divmod(int(self.time_rem[side] / 1000), 60)
             new_text = f'{minutes:02d}:{seconds:02d}{suffix}'
+            # Only update the label if the text changed to reduce redraws
             if new_text != self.text_areas[side].text:
                 self.text_areas[side].text = f'{minutes:0d}:{seconds:02d}{suffix}'
 
 
     def increase(self,side):
-
-        time = self.time_rem[side]//1000
+        # Adjust time in human-friendly steps: fine granularity for short
+        # times, larger steps for longer durations.
+        time = self.time_rem[side] // 1000
         if time < 12:
             time += 1
         elif time < 30:
-            time = (time + 5)//5*5          
+            time = (time + 5) // 5 * 5
         elif time < 120:
-            time = (time + 30)//30*30 
+            time = (time + 30) // 30 * 30
         else:
-            time = (time + 60)//60*60
-        self.time_rem[side] = time*1000
+            time = (time + 60) // 60 * 60
+        self.time_rem[side] = time * 1000
         self.show(side)
 
     def decrease(self,side):
-        time = self.time_rem[side]//1000
+        # Decrease using the same granularity rules as `increase`.
+        time = self.time_rem[side] // 1000
         if time <= 12:
             time -= 1
         elif time <= 30:
-            time = (time - 5)//5*5          
+            time = (time - 5) // 5 * 5
         elif time <= 120:
-            time = (time - 30)//30*30 
+            time = (time - 30) // 30 * 30
         else:
-            time = (time - 60)//60*60
-        self.time_rem[side] = time*1000
+            time = (time - 60) // 60 * 60
+        self.time_rem[side] = time * 1000
         self.show(side)
 
     async def flash(self,side,stop_flag):
@@ -176,6 +206,7 @@ def clock_side(key):
     return (key+1)%2
         
 
+# Await the first key press to begin; returns the timer and triggering event
 async def start_loop(timer):
     timer.show(0)
     timer.show(1)
@@ -188,6 +219,7 @@ async def start_loop(timer):
 
         await asyncio.sleep(0.1)
 
+# Interactive settings editor: adjust left/right starting times and increment
 async def settings_loop(timer):
     timer.show(2)
     for i in [0,1,2]:
@@ -225,6 +257,7 @@ async def settings_loop(timer):
     timer.text_areas[2].text = ''
     return settings
 
+# Main game loop: handle key presses, switching sides, and time decrement
 async def game_loop(timer,event):
     current_key = event.key_number
     toggle_time = event.timestamp
@@ -273,6 +306,7 @@ async def game_loop(timer,event):
         timer.show(clock_side(current_key))
         
 
+# Pause handler: wait for a long press to resart or short press to pause/resume
 async def pause_loop(timer,current_key):
     timer.show(clock_side(current_key),suffix='\npause')
     press_time = None
@@ -288,6 +322,7 @@ async def pause_loop(timer,current_key):
             press_time = event.timestamp
         await asyncio.sleep(0.1)
             
+# Flag/timeout handling: show flag and manage post-flag interaction
 async def flag_loop(timer,current_key):
     if current_key == 2:
         return
@@ -341,12 +376,14 @@ async def flag_loop(timer,current_key):
                 press_time = event.timestamp
         await asyncio.sleep(0.1)
 
+# Load settings from JSON file (times in seconds, increment seconds)
 def parse_settings():
     with open('settings.json') as f:
         d = json.load(f)
     print(f'{d=}')
     return d
 
+## Program entry: create background battery task and run main loop
 async def main():
     b_task = asyncio.create_task(battery_ind())
     settings = parse_settings()
