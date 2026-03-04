@@ -391,13 +391,13 @@ async def main():
         gc.collect()
         print(f'{gc.mem_free()=}')
         timer = GameTimer(settings)
-        new_timer, event = await start_loop(timer)
-        print(new_timer.time_rem, event.key_number, event.timestamp)
+        timer, event = await start_loop(timer)
+        print(timer.time_rem, event.key_number, event.timestamp)
         if event.key_number in [0,1]:
-            new_timer, current_key = await game_loop(new_timer,event)
-            await flag_loop(new_timer, current_key)
+            timer, current_key = await game_loop(timer,event)
+            await flag_loop(timer, current_key)
         elif event.key_number == 2:
-            settings = await settings_loop(new_timer)
+            settings = await settings_loop(timer)
 
         print("restart")
 
